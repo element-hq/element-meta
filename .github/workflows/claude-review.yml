@@ -218,6 +218,13 @@ jobs:
           git log --reverse --stat "$BASE..HEAD" > "$dir/commits.txt"
           git format-patch --quiet -o "$dir/commits" "$BASE..HEAD"
 
+          # If the repository has a top-level REVIEW.md, fetch its content
+          # from the base branch. The checkout step above deliberately checks
+          # out the pull request HEAD only.
+          if git cat-file -e "$BASE:REVIEW.md" 2>/dev/null; then
+            git show "$BASE:REVIEW.md" > "$dir/REVIEW.md"
+          fi
+
       - name: Record reviewed commit
         id: head
         timeout-minutes: 5
@@ -293,6 +300,8 @@ jobs:
               changed files.
             - `commits/`: One patch per commit, numbered oldest first. Merge
               commits are excluded.
+            - `REVIEW.md`: The repository's review instructions from its base
+              branch, if any.
 
             ${{ inputs.prompt }}
 
