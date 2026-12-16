@@ -426,7 +426,6 @@ jobs:
       # a failed review would not resolve the review request.
       - name: Post a failure notice
         if: needs.review.outputs.review == '' || steps.post.outcome == 'failure'
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_REPO: ${{ github.repository }}
