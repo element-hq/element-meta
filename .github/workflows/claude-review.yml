@@ -77,6 +77,13 @@ on:
         type: number
         required: false
         default: 30
+      show_full_output:
+        description: |
+          Whether to print Claude's full output to the workflow log. Should
+          only be used for debugging the workflow.
+        type: boolean
+        required: false
+        default: false
     secrets:
       GH_TOKEN:
         description: |
@@ -230,8 +237,7 @@ jobs:
           anthropic_federation_rule_id: ${{ inputs.anthropic_federation_rule_id }}
           # Use the job's regular read-only token.
           github_token: ${{ github.token }}
-          # Uncomment for debugging only.
-          # show_full_output: true
+          show_full_output: ${{ inputs.show_full_output }}
           prompt: |
             Review pull request #${{ github.event.pull_request.number }} of
             ${{ github.server_url }}/${{ github.repository }}. Its head commit
