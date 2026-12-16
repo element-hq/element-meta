@@ -5,8 +5,8 @@
     "sync-labels": "yarn ts-node .github/actions/sync-labels.ts"
   },
   "devDependencies": {
-    "@action-validator/cli": "^0.5.3",
-    "@action-validator/core": "^0.5.3",
+    "@action-validator/cli": "^0.6.0",
+    "@action-validator/core": "^0.6.0",
     "@types/github-label-sync": "^2.3.3",
     "@types/node": "^20.9.2",
     "commander": "^11.1.0",

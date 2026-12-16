@@ -131,7 +131,7 @@ jobs:
         ) &&
         github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # Set a backstop timeout against any hanging step other than the review which
     # has a timeout of its own.
     timeout-minutes: 40
@@ -260,7 +260,7 @@ jobs:
     # Also run when the review failed, to say so on the PR but not when it was
     # skipped or cancelled.
     if: always() && (needs.review.result == 'success' || needs.review.result == 'failure')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
     steps:
