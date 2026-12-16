@@ -223,6 +223,48 @@ jobs:
         timeout-minutes: 5
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # Define the format for Claude's structured output. The --json-schema
+      # argument officially only accepts a single line, so we compose the
+      # schema in this preparatory step to keep it readable.
+      #
+      # - `summary`: The overall result, including any findings that cannot be
+      #   placed inline.
+      # - `comments`: The findings to place inline. Each one targets `line` on
+      #   `side` of the diff of `path` (`RIGHT` for the new version of the
+      #   file, `LEFT` for the old one). A finding that spans several lines
+      #   additionally sets `start_line`.
+      - name: Prepare JSON schema
+        id: schema
+        timeout-minutes: 5
+        run: |
+          schema=$(jq -c . <<'EOF'
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["summary", "comments"],
+            "properties": {
+              "summary": {"type": "string"},
+              "comments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["path", "line", "side", "body"],
+                  "properties": {
+                    "path": {"type": "string"},
+                    "start_line": {"type": "integer"},
+                    "line": {"type": "integer"},
+                    "side": {"enum": ["LEFT", "RIGHT"]},
+                    "body": {"type": "string"}
+                  }
+                }
+              }
+            }
+          }
+          EOF
+          )
+          echo "json=$schema" >> "$GITHUB_OUTPUT"
+
       - name: Run review
         id: review
         # The review is only advisory. A failed run should not mark the PR itself
@@ -273,7 +315,7 @@ jobs:
             --model claude-fable-5-2
             --tools "Read,Glob,Grep"
             --max-turns ${{ inputs.max_turns }}
-            --json-schema '{"type":"object","additionalProperties":false,"required":["summary","comments"],"properties":{"summary":{"type":"string"},"comments":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","side","body"],"properties":{"path":{"type":"string"},"start_line":{"type":"integer"},"line":{"type":"integer"},"side":{"enum":["LEFT","RIGHT"]},"body":{"type":"string"}}}}}}'
+            --json-schema '${{ steps.schema.outputs.json }}'
 
   # Read the outputs of the "review" job above and turn them into a review using
   # the supplied GH_TOKEN. This job *MUST NOT* use Claude directly.
