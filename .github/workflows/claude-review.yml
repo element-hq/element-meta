@@ -435,6 +435,4 @@ jobs:
             Claude review failed. See the
             [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
             for details.
-        run: |
-          jq -n '{event: "COMMENT", body: env.BODY}' |
-            gh api --silent -X POST "repos/$GH_REPO/pulls/$PR/reviews" --input -
+        run: gh pr review "$PR" --comment --body "$BODY"
