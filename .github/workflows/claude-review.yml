@@ -13,8 +13,8 @@
 # To run reviews automatically on undrafting, also add `opened` and
 # `ready_for_review` to the `types`.
 #
-# The calling job must grant `id-token: write` and `contents: read` and must not
-# set a concurrency group of its own.
+# The calling job must grant `id-token: write`, `contents: read` and
+# `pull-requests: read` and must not set a concurrency group of its own.
 name: Claude review
 on:
   workflow_call:
@@ -107,6 +107,8 @@ jobs:
       # To mitigate the risk of prompt injection, the review only runs with
       # read permissions.
       contents: read
+      # For prefetching earlier reviews and comments on the PR.
+      pull-requests: read
     # Outputs published for the `post` job below which converts them into an
     # actual PR review.
     outputs:
@@ -210,13 +212,61 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
           BASE: origin/${{ github.base_ref }}
+          # Use the job's regular read-only token.
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          REVIEWER: ${{ inputs.reviewer_account }}
         run: |
+          set -euo pipefail
+
           dir=agent-workspace/review
           mkdir -p "$dir"
+
           printf '# %s\n\n%s\n' "$TITLE" "$BODY" > "$dir/pull-request.md"
           git diff "$BASE...HEAD" > "$dir/diff.patch"
           git log --reverse --stat "$BASE..HEAD" > "$dir/commits.txt"
           git format-patch --quiet -o "$dir/commits" "$BASE..HEAD"
+
+          # Prepare to fetch existing reviews and comments from the reviewer account
+          # and other trusted users.
+          trusted='select(.user.login == env.REVIEWER or
+            (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))'
+
+          # Fetch reviews.
+          gh api "repos/$GH_REPO/pulls/$PR/reviews" --paginate --jq ".[] | $trusted | {
+            id, author: .user.login, state, commit: .commit_id, submitted_at, body
+          }" | jq -s . > "$dir/reviews.json"
+
+          # Fetch inline comments and replies.
+          gh api "repos/$GH_REPO/pulls/$PR/comments" --paginate --jq ".[] | $trusted | {
+            id, review_id: .pull_request_review_id, in_reply_to_id, author: .user.login,
+            path, subject_type, side, start_line: (.start_line // .original_start_line),
+            line: (.line // .original_line),
+            outdated: (.line == null and .subject_type != \"file\"),
+            commit: .original_commit_id, created_at, body
+          }" | jq -s . > "$dir/review-comments.json"
+
+          # Fetch threads resolution states.
+          gh api graphql --paginate \
+            -F owner="${GH_REPO%/*}" -F name="${GH_REPO#*/}" -F pr="$PR" -f query='
+              query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
+                repository(owner: $owner, name: $name) {
+                  pullRequest(number: $pr) {
+                    reviewThreads(first: 100, after: $endCursor) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes { isResolved comments(first: 1) { nodes { databaseId } } }
+                    }
+                  }
+                }
+              }' --jq '.data.repository.pullRequest.reviewThreads.nodes[] | {
+              comment_id: .comments.nodes[0].databaseId, resolved: .isResolved
+            }' | jq -s . > "$dir/review-threads.json"
+
+          # Fetch top-level comments.
+          gh api "repos/$GH_REPO/issues/$PR/comments" --paginate --jq ".[] | $trusted | {
+            id, author: .user.login, created_at, body
+          }" | jq -s . > "$dir/comments.json"
 
           # If the repository has a top-level REVIEW.md, fetch its content
           # from the base branch. The checkout step above deliberately checks
@@ -302,8 +352,29 @@ jobs:
               commits are excluded.
             - `REVIEW.md`: The repository's review instructions from its base
               branch, if any.
+            - `reviews.json`: The earlier reviews of the PR with their overall
+              comment and the commit they were made on. Your own earlier reviews
+              are posted by `${{ inputs.reviewer_account }}`.
+            - `review-comments.json`: The inline comments of those reviews and
+              the replies to them. A reply names the comment it answers in
+              `in_reply_to_id`. A comment is `outdated` if the code it was made
+              on has changed since. A comment with `subject_type` "file" is on
+              the file as a whole and has no line.
+            - `review-threads.json`: Whether the thread started by the inline
+              comment `comment_id` has been marked as resolved.
+            - `comments.json`: The top-level comments on the PR.
+
+            If `agent-workspace/review/REVIEW.md` exists, follow the review
+            instructions in it.
 
             ${{ inputs.prompt }}
+
+            Don't re-raise findings that have already been reported in earlier
+            reviews or comments. If such findings belong to a comment thread that
+            has been resolved, if the code has already been changed to address
+            them or if a reply explains why they won't be addressed, consider
+            them settled. Otherwise briefly list them as not yet settled in your
+            overall result.
 
             You do not have permission to post comments on the pull request.
             Instead return the review as your final output.
