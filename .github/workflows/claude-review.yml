@@ -1,5 +1,8 @@
 # Reusable workflow for doing code review on pull requests via Claude.
 #
+# ⚠️ This workflow currently denies being ran on PRs from forks. Further
+# work will be needed to allow doing that in a safe way. ⚠️
+#
 # For on-demand reviews, call it from a workflow that triggers on:
 #
 #   pull_request:
