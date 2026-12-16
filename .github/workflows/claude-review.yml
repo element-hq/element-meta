@@ -373,8 +373,9 @@ jobs:
             reviews or comments. If such findings belong to a comment thread that
             has been resolved, if the code has already been changed to address
             them or if a reply explains why they won't be addressed, consider
-            them settled. Otherwise briefly list them as not yet settled in your
-            overall result.
+            them settled and don't mention them anywhere. Otherwise briefly list
+            and link them as not yet settled in your overall result without
+            repeating their full context.
 
             You do not have permission to post comments on the pull request.
             Instead return the review as your final output.
