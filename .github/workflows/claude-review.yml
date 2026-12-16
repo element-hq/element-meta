@@ -182,6 +182,7 @@ jobs:
             claude.ai:443
             downloads.claude.ai:443
             api.anthropic.com:443
+
       - name: Checkout code
         timeout-minutes: 5
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -194,6 +195,7 @@ jobs:
           # The review looks at the individual commits, not just the combined diff.
           fetch-depth: 0
           persist-credentials: false
+
       # Prepare some data for Claude to avoid it needing shell or git access.
       - name: Prepare data
         timeout-minutes: 5
@@ -208,10 +210,12 @@ jobs:
           git diff "$BASE...HEAD" > "$dir/diff.patch"
           git log --reverse --stat "$BASE..HEAD" > "$dir/commits.txt"
           git format-patch --quiet -o "$dir/commits" "$BASE..HEAD"
+
       - name: Record reviewed commit
         id: head
         timeout-minutes: 5
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Run review
         id: review
         # The review is only advisory. A failed run should not mark the PR itself
@@ -367,6 +371,7 @@ jobs:
             jq -n --slurpfile files no-files.json -f review.jq > review.json
             gh api --silent -X POST "repos/$GH_REPO/pulls/$PR/reviews" --input review.json
           fi
+
       # Make sure to still post our review when the review job failed. Otherwise,
       # a failed review would not resolve the review request.
       - name: Post a failure notice
