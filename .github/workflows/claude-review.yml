@@ -60,6 +60,23 @@ on:
           information needed for the review.
         type: string
         required: false
+      max_turns:
+        description: |
+          Maximum number of turns Claude may take during the review. It
+          is recommended to set this to a generous value and bound the
+          review on time via the `timeout_minutes` input.
+        type: number
+        required: false
+        default: 150
+      timeout_minutes:
+        description: |
+          Maximum number of minutes the Claude review step may take before
+          being aborted. This only applies to the direct interaction with
+          Claude. Pre- and post-processing steps are bounded with default
+          timeouts.
+        type: number
+        required: false
+        default: 30
     secrets:
       GH_TOKEN:
         description: |
@@ -132,13 +149,11 @@ jobs:
         github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     runs-on: ubuntu-26.04
-    # Set a backstop timeout against any hanging step other than the review which
-    # has a timeout of its own.
-    timeout-minutes: 40
     steps:
       # Restrict outgoing network requests to the bare minimum to mitigate prompt
       # injection.
       - name: Restrict network access
+        timeout-minutes: 5
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           # If updates to the allow-list are needed in future, run an audit by
@@ -168,6 +183,7 @@ jobs:
             downloads.claude.ai:443
             api.anthropic.com:443
       - name: Checkout code
+        timeout-minutes: 5
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Check out the pull request head rather than the merge commit so
@@ -180,6 +196,7 @@ jobs:
           persist-credentials: false
       # Prepare some data for Claude to avoid it needing shell or git access.
       - name: Prepare data
+        timeout-minutes: 5
         env:
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
@@ -193,17 +210,14 @@ jobs:
           git format-patch --quiet -o "$dir/commits" "$BASE..HEAD"
       - name: Record reviewed commit
         id: head
+        timeout-minutes: 5
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Run review
         id: review
         # The review is only advisory. A failed run should not mark the PR itself
         # as failing.
         continue-on-error: true
-        # The turn limit below is generous, so bound the review by time instead.
-        # We do this on the step level rather than for the job because a timed out
-        # job counts as cancelled and the post job could not tell that apart from
-        # a review that has been replaced by a newer one.
-        timeout-minutes: 30
+        timeout-minutes: ${{ inputs.timeout_minutes }}
         uses: anthropics/claude-code-action@6fed3ca145920b639991cb756090506e1bcaf515 # v1.0.245
         with:
           anthropic_organization_id: ${{ inputs.anthropic_organization_id }}
@@ -245,11 +259,10 @@ jobs:
 
             Use Markdown links for anything that can be navigated to on GitHub
             such as files, commits, issues, pull requests, workflow runs, etc.
-          # Set a generous turn limit. It's bounded by timeout-minutes above.
           claude_args: |
             --model claude-fable-5-2
             --tools "Read,Glob,Grep"
-            --max-turns 150
+            --max-turns ${{ inputs.max_turns }}
             --json-schema '{"type":"object","additionalProperties":false,"required":["summary","comments"],"properties":{"summary":{"type":"string"},"comments":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","side","body"],"properties":{"path":{"type":"string"},"start_line":{"type":"integer"},"line":{"type":"integer"},"side":{"enum":["LEFT","RIGHT"]},"body":{"type":"string"}}}}}}'
 
   # Read the outputs of the "review" job above and turn them into a review using
