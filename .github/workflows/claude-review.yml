@@ -102,13 +102,16 @@ jobs:
     #
     # PRs from forks are always excluded.
     if: >-
-      (((github.event.action == 'opened' || github.event.action == 'ready_for_review') &&
-      !github.event.pull_request.draft &&
-      github.event.pull_request.user.type != 'Bot' &&
-      !contains(fromJSON(inputs.denied_accounts), github.event.pull_request.user.login)) ||
-      (github.event.action == 'review_requested' &&
-      github.event.requested_reviewer.login == inputs.reviewer_account)) &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      case(
+        github.event.action == 'review_requested',
+          github.event.requested_reviewer.login == inputs.reviewer_account,
+        github.event.action == 'opened' || github.event.action == 'ready_for_review',
+          !github.event.pull_request.draft &&
+          github.event.pull_request.user.type != 'Bot' &&
+          !contains(fromJSON(inputs.denied_accounts), github.event.pull_request.user.login),
+        false
+      )
     # Only allow a single review at a time per PR. Events that skip the job, such
     # as requesting a review from somebody else, get a group of their own so that
     # they cannot cancel a running review. This condition needs to be kept in sync
@@ -116,13 +119,16 @@ jobs:
     concurrency:
       group: >-
         ${{ github.workflow }}-review-${{
-        (((github.event.action == 'opened' || github.event.action == 'ready_for_review') &&
-        !github.event.pull_request.draft &&
-        github.event.pull_request.user.type != 'Bot' &&
-        !contains(fromJSON(inputs.denied_accounts), github.event.pull_request.user.login)) ||
-        (github.event.action == 'review_requested' &&
-        github.event.requested_reviewer.login == inputs.reviewer_account)) &&
         github.event.pull_request.head.repo.full_name == github.repository &&
+        case(
+          github.event.action == 'review_requested',
+            github.event.requested_reviewer.login == inputs.reviewer_account,
+          github.event.action == 'opened' || github.event.action == 'ready_for_review',
+            !github.event.pull_request.draft &&
+            github.event.pull_request.user.type != 'Bot' &&
+            !contains(fromJSON(inputs.denied_accounts), github.event.pull_request.user.login),
+          false
+        ) &&
         github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
