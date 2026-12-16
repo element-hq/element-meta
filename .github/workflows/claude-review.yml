@@ -71,6 +71,9 @@ on:
 permissions: {}
 
 jobs:
+  # Check out the PR and review it with Claude. This job *MUST NOT* use any
+  # secrets. The actual review is published by the "post" job below using the
+  # supplied GH_TOKEN.
   review:
     name: Review
     permissions:
@@ -243,6 +246,8 @@ jobs:
             --max-turns 150
             --json-schema '{"type":"object","additionalProperties":false,"required":["summary","comments"],"properties":{"summary":{"type":"string"},"comments":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","side","body"],"properties":{"path":{"type":"string"},"start_line":{"type":"integer"},"line":{"type":"integer"},"side":{"enum":["LEFT","RIGHT"]},"body":{"type":"string"}}}}}}'
 
+  # Read the outputs of the "review" job above and turn them into a review using
+  # the supplied GH_TOKEN. This job *MUST NOT* use Claude directly.
   post:
     name: Post review
     needs: review
