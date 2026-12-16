@@ -342,6 +342,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ needs.review.outputs.sha }}
           REVIEW: ${{ needs.review.outputs.review }}
+        # TODO: Consider replacing this abysmal shell script with something
+        # written in a higher language that supports unit tests.
         run: |
           set -eu
           cd "$RUNNER_TEMP"
