@@ -349,15 +349,18 @@ jobs:
         # TODO: Consider replacing this abysmal shell script with something
         # written in a higher language that supports unit tests.
         run: |
-          set -eu
+          set -euo pipefail
           cd "$RUNNER_TEMP"
+
+          head=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)
 
           # GitHub rejects a whole review if one of its comments is on a line
           # outside the diff, so collect the lines that can carry one.
-          if [ "$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)" = "$HEAD_SHA" ]; then
-            gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[]' | jq -s . > files.json
-          else
+          if [ "$head" != "$HEAD_SHA" ]; then
             echo "The PR has moved on from $HEAD_SHA: posting no inline comments"
+            echo '[]' > files.json
+          elif ! gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[]' | jq -s . > files.json; then
+            echo "::warning::Listing the files of the PR failed. Posting no inline comments."
             echo '[]' > files.json
           fi
           echo '[]' > no-files.json
