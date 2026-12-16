@@ -325,8 +325,8 @@ jobs:
     # Also run when the review failed, to say so on the PR but not when it was
     # skipped or cancelled.
     if: always() && (needs.review.result == 'success' || needs.review.result == 'failure')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    # Runners on this image automatically terminate after 15 minutes.
+    runs-on: ubuntu-slim
     permissions: {}
     steps:
       - name: Post the review
